@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI-экспертиза заявок</title>
+    <link rel="stylesheet" href="/static/css/styles.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <section class="topbar">
+        <div>
+          <p class="eyebrow">Прототип цифровой экспертизы</p>
+          <h1>Рейтинг проектных заявок</h1>
+        </div>
+        <div class="status-pill" id="apiStatus">Загрузка данных</div>
+      </section>
+
+      <section class="views-panel" aria-label="Режимы данных интерфейса">
+        <div class="panel-header">
+          <div>
+            <h2>Наборы данных</h2>
+            <p id="activeViewDescription">
+              Выберите train, validation или test, чтобы посмотреть результаты supervised-эксперимента.
+            </p>
+          </div>
+        </div>
+        <div class="view-tabs" id="datasetViews"></div>
+      </section>
+
+      <section class="metrics-grid" id="metricCards" aria-label="Сводные показатели"></section>
+
+      <section class="workspace">
+        <aside class="filters-panel" aria-label="Фильтры рейтинга">
+          <div class="panel-header">
+            <h2>Фильтры</h2>
+            <button class="ghost-button" id="resetFilters" type="button">Сброс</button>
+          </div>
+
+          <label class="field">
+            <span>Поиск проекта</span>
+            <input id="searchInput" type="search" placeholder="Название или фрагмент" />
+          </label>
+
+          <div class="field">
+            <span>Источник данных</span>
+            <div class="check-list" id="sourceFilters"></div>
+          </div>
+
+          <div class="field">
+            <span>Группа решения</span>
+            <div class="check-list" id="decisionFilters"></div>
+          </div>
+
+          <div class="score-range">
+            <label class="field">
+              <span>Мин. балл</span>
+              <input id="minScore" type="number" min="0" max="10" step="0.1" />
+            </label>
+            <label class="field">
+              <span>Макс. балл</span>
+              <input id="maxScore" type="number" min="0" max="10" step="0.1" />
+            </label>
+          </div>
+
+          <div class="distribution">
+            <h3>Группы решений</h3>
+            <div id="decisionDistribution"></div>
+          </div>
+        </aside>
+
+        <section class="ranking-panel" aria-label="Рейтинг заявок">
+          <div class="panel-header">
+            <div>
+              <h2>Ранжированный список</h2>
+              <p id="rankingCounter">0 заявок</p>
+            </div>
+            <button class="primary-button" id="refreshButton" type="button">Обновить</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Ранг</th>
+                  <th>Проект</th>
+                  <th>Источник</th>
+                  <th>Набор</th>
+                  <th>Эксперт</th>
+                  <th>Модель</th>
+                  <th>DSS</th>
+                  <th>Решение</th>
+                  <th>Слабый блок</th>
+                </tr>
+              </thead>
+              <tbody id="rankingBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <div class="modal-backdrop hidden" id="detailModal" aria-hidden="true">
+      <section class="detail-panel modal-dialog" aria-label="Карточка проекта">
+        <button class="modal-close" id="closeDetailModal" type="button" aria-label="Закрыть карточку">
+          ×
+        </button>
+
+        <div class="detail-heading">
+          <div>
+            <p class="eyebrow">Выбранная заявка</p>
+            <h2 id="detailTitle">Проект не выбран</h2>
+            <p class="synthetic-note hidden" id="detailSyntheticNote">
+              Синтетическая заявка: используется только для технического stress-test, не входит в основную оценку качества модели.
+            </p>
+          </div>
+          <div class="score-badge" id="detailScore">0.000</div>
+        </div>
+
+        <div class="detail-grid detail-grid-wide">
+          <div class="decision-box">
+            <span>Группа решения</span>
+            <strong id="detailDecision">-</strong>
+            <p id="detailRecommendation">Выберите проект из рейтинга.</p>
+          </div>
+          <div class="decision-box">
+            <span>Ограничивающий блок</span>
+            <strong id="detailLimit">-</strong>
+            <p id="detailRanks">Ранг появится после выбора проекта.</p>
+          </div>
+          <div class="decision-box">
+            <span>Экспертная оценка</span>
+            <strong id="detailExpertScore">-</strong>
+            <p id="detailExpertNote">Итоговый балл из expert_reviews.</p>
+          </div>
+          <div class="decision-box">
+            <span>Модельная оценка</span>
+            <strong id="detailModelScore">-</strong>
+            <p id="detailModelNote">Средний прогноз выбранной модели по критериям.</p>
+          </div>
+        </div>
+
+        <div class="split-panel">
+          <section>
+            <div class="panel-header compact">
+              <h3>Блоки критериев</h3>
+            </div>
+            <div id="groupScores" class="bar-list"></div>
+          </section>
+          <section>
+            <div class="panel-header compact">
+              <h3>Критерии</h3>
+            </div>
+            <div class="criteria-table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Код</th>
+                    <th>Критерий</th>
+                    <th>Группа</th>
+                    <th>Эксперт</th>
+                    <th>Модель</th>
+                    <th>Ошибка</th>
+                  </tr>
+                </thead>
+                <tbody id="criteriaBody"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </section>
+    </div>
+
+    <script src="/static/js/app.js"></script>
+  </body>
+</html>
